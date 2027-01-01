@@ -2,6 +2,10 @@
 
 Numérotation : 1.1, 1.2… pour une modification, 2.0 pour une refonte. Chaque version a son étiquette Git (`v1.0`, `v1.1`…).
 
+## 1.4 (1er janvier 2027)
+
+- Zoom dans la photo : pincer, glisser, toucher deux fois ou bouton « Zoom » pour la taille réelle. Le zoom reste en place pendant les réglages et ne change pas la photo enregistrée.
+
 ## 1.3 (1er janvier 2027)
 
 - Le style Soirée enregistre en 5 Mpx au maximum, comme les autres styles (640 pixels auparavant).
