@@ -52,7 +52,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#05090b}
 .bar{grid-template-columns:1fr auto 1fr;padding:8px 12px max(8px,env(safe-area-inset-bottom));border-top:1px solid #000}
 .bar label.b{justify-self:start}#adj{justify-self:end}
-#adj[aria-expanded=true],#torch[aria-pressed=true]{background:linear-gradient(#0c1c24,#1d3b49);color:#ffd76a}
+#adj[aria-expanded=true],#torch[aria-pressed=true],#flip[aria-pressed=true]{background:linear-gradient(#0c1c24,#1d3b49);color:#ffd76a}
 #shot{width:72px;height:72px;min-height:0;padding:0;border-radius:50%;border:4px solid #dfe9ed;background:linear-gradient(#ff8f80,#e03a2a 49%,#bf2314 51%,#e8573f);box-shadow:0 2px 6px #000b;overflow:hidden}
 #shot i{width:22px;height:22px;border-radius:50%;border:3px solid #fff}
 #shot.live i{background:#fff}
@@ -61,7 +61,7 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
 <main>
 <header class="top"><h1>Photo 2010 <small id="ver"></small></h1><button id="save">Enregistrer</button></header>
 <div class="stage"><canvas id="cv" role="img" aria-label="Aperçu de la photo avec le rendu 2010"></canvas>
- <div class="side"><button id="hold">Voir l’avant</button><button id="flip" hidden>Retourner</button><button id="torch" aria-pressed="false" hidden>Flash</button></div>
+ <div class="side"><button id="hold">Voir l’avant</button><button id="flip" aria-pressed="false" hidden>Selfie</button><button id="torch" aria-pressed="false" hidden>Flash</button></div>
  <p id="msg" role="status"></p></div>
 <div id="strip" hidden></div>
 <div class="tray"><div class="pre" id="pre"></div><div id="sl" hidden><div id="rows"></div><button id="reset">Réinitialiser</button></div></div>
@@ -88,14 +88,14 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
  <div id="pics"></div>
 </div>
 <script>{
-const VERSION='1.1'; // à changer à chaque version, avec CHANGELOG.md et sw.js
+const VERSION='1.2'; // à changer à chaque version, avec CHANGELOG.md et sw.js
 const $=i=>document.getElementById(i),cv=$('cv'),msg=t=>$('msg').textContent=t;
 const MAX=2592; // grand côté d'un capteur 5 Mpx
-const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Flash',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Selfie',{mix:100,grain:65,warm:55,light:54},640]};
+const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},640]};
 const SL={mix:'Intensité',grain:'Grain',warm:'Chaleur',light:'Lumière'};
 let st={p:'jour',...PRE.jour[1]};
 try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k]}catch{}
-let items=[],cur=-1,src=null,stream=null,video=null,facing=st.p==='vga'?'user':'environment',seq=0,busy=false,before=false,raf=0;
+let items=[],cur=-1,src=null,stream=null,video=null,facing='environment',seq=0,before=false,raf=0;
 
 /* ---------- Rendu WebGL ---------- */
 const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
@@ -176,19 +176,19 @@ addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));if(f.length)add(f)});
 
 /* ---------- Appareil photo ---------- */
-function stop(){seq++;busy=false;cv.style.transform='';cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=video=null;$('shot').classList.remove('live');$('shot').ariaLabel='Ouvrir l’appareil photo';$('flip').hidden=$('torch').hidden=true;lamp=false;show()}
+function stop(){seq++;cv.style.transform='';cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=video=null;$('shot').classList.remove('live');$('shot').ariaLabel='Ouvrir l’appareil photo';$('flip').hidden=$('torch').hidden=true;lamp=false;show()}
 let lamp=false;
 async function start(){
  if(!navigator.mediaDevices?.getUserMedia)return native();
- stop();busy=true;const id=seq;
+ stop();const id=seq;
  try{
   msg('Ouverture de l’appareil photo…');
   const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:2592},height:{ideal:1944}}});
   if(id!==seq)return s.getTracks().forEach(t=>t.stop());
   const v=document.createElement('video');stream=s;v.playsInline=v.muted=true;v.srcObject=s;await v.play();
   if(id!==seq)return;
-  busy=false;video=v;cv.style.transform=facing==='user'?'scaleX(-1)':''; // aperçu en miroir, photo à l'endroit
-  $('shot').classList.add('live');$('shot').ariaLabel='Prendre la photo';$('flip').hidden=false;
+  video=v;cv.style.transform=facing==='user'?'scaleX(-1)':''; // aperçu en miroir, photo à l'endroit
+  $('shot').classList.add('live');$('flip').setAttribute('aria-pressed',facing==='user');$('shot').ariaLabel='Prendre la photo';$('flip').hidden=false;
   const tr=s.getVideoTracks()[0];$('torch').hidden=!tr.getCapabilities?.().torch;$('torch').setAttribute('aria-pressed',false);
   msg('');show();
   let f=0;const loop=()=>{if(!video)return;draw(video,(f++%50)+1);raf=requestAnimationFrame(loop)};loop();
@@ -212,8 +212,7 @@ const keep=()=>{try{localStorage.setItem('look2010',JSON.stringify(st))}catch{}}
 $('pre').innerHTML=Object.entries(PRE).map(([k,v])=>`<button id="p-${k}" data-k="${k}">${v[0]}</button>`).join('');
 $('rows').innerHTML=Object.entries(SL).map(([k,v])=>`<div class="s"><label for="s-${k}">${v}</label><input type="range" id="s-${k}" min="0" max="100" data-k="${k}"><output id="o-${k}" for="s-${k}"></output></div>`).join('');
 const sync=()=>{for(const b of $('pre').children)b.setAttribute('aria-pressed',b.dataset.k===st.p);for(const k in SL){$('s-'+k).value=st[k];$('o-'+k).textContent=st[k]}};
-$('pre').onclick=e=>{const k=e.target.dataset.k;if(!k)return;const was=st.p;st={p:k,...PRE[k][1]};sync();keep();redraw();
- if(k==='vga'){facing='user';start()}else if(was==='vga'){facing='environment';if(video||busy)start()}};
+$('pre').onclick=e=>{const k=e.target.dataset.k;if(!k)return;st={p:k,...PRE[k][1]};sync();keep();redraw()};
 $('reset').onclick=()=>{st={p:st.p,...PRE[st.p][1]};sync();keep();redraw()};
 $('rows').oninput=e=>{st[e.target.dataset.k]=+e.target.value;sync();keep();redraw()};
 $('adj').onclick=()=>{const o=$('sl').hidden;$('sl').hidden=!o;$('adj').setAttribute('aria-expanded',o)};

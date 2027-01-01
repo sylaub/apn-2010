@@ -2,6 +2,12 @@
 
 Numérotation : 1.1, 1.2… pour une modification, 2.0 pour une refonte. Chaque version a son étiquette Git (`v1.0`, `v1.1`…).
 
+## 1.2 (1er janvier 2027)
+
+- Le bouton « Retourner » s'appelle « Selfie » et reste enfoncé quand la caméra avant est active.
+- Le style Selfie s'appelle « Soirée » et ne change plus de caméra.
+- Le style Flash s'appelle « Éclair », pour ne plus le confondre avec la lampe.
+
 ## 1.1 (1er janvier 2027)
 
 - Le bouton de la lampe s'appelle « Flash » et reste enfoncé quand elle est allumée.
