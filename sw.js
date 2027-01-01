@@ -1,5 +1,5 @@
 // Réseau d'abord, copie locale si l'iPhone est hors connexion.
-const CACHE = 'photo-2010-v1.2';
+const CACHE = 'photo-2010-v1.3';
 const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('photo-2010-') && n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())));

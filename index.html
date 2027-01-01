@@ -88,10 +88,10 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
  <div id="pics"></div>
 </div>
 <script>{
-const VERSION='1.2'; // à changer à chaque version, avec CHANGELOG.md et sw.js
+const VERSION='1.3'; // à changer à chaque version, avec CHANGELOG.md et sw.js
 const $=i=>document.getElementById(i),cv=$('cv'),msg=t=>$('msg').textContent=t;
 const MAX=2592; // grand côté d'un capteur 5 Mpx
-const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},640]};
+const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},MAX]};
 const SL={mix:'Intensité',grain:'Grain',warm:'Chaleur',light:'Lumière'};
 let st={p:'jour',...PRE.jour[1]};
 try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k]}catch{}

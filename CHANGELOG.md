@@ -2,6 +2,10 @@
 
 Numérotation : 1.1, 1.2… pour une modification, 2.0 pour une refonte. Chaque version a son étiquette Git (`v1.0`, `v1.1`…).
 
+## 1.3 (1er janvier 2027)
+
+- Le style Soirée enregistre en 5 Mpx au maximum, comme les autres styles (640 pixels auparavant).
+
 ## 1.2 (1er janvier 2027)
 
 - Le bouton « Retourner » s'appelle « Selfie » et reste enfoncé quand la caméra avant est active.
