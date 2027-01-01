@@ -29,8 +29,8 @@ h1{margin:0;font-size:20px;line-height:1.1;text-shadow:0 -1px 0 #000a}
 #save{background:linear-gradient(#ff9a8d,#ec4a3a 49%,#d42c1d 51%,#bd2416);border-color:#5a0d06}
 .stage{flex:1 1 0;min-height:140px;position:relative;background:#000;overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-select:none;user-select:none}
-.tag,#msg:not(:empty){position:absolute;left:12px;background:#000b;padding:6px 10px;border-radius:7px;font-size:14px}
-.tag{top:12px}#msg{bottom:12px;max-width:calc(100% - 24px)}
+#msg:not(:empty){position:absolute;left:12px;background:#000b;padding:6px 10px;border-radius:7px;font-size:14px}
+#msg{bottom:12px;max-width:calc(100% - 24px)}
 .side{position:absolute;right:12px;top:12px;display:grid;gap:8px}
 #hold{touch-action:none;-webkit-user-select:none;user-select:none}
 #strip{flex:none;display:flex;gap:8px;overflow-x:auto;padding:8px 12px;background:#14242c;border-top:1px solid #38525f}
@@ -43,6 +43,7 @@ h1{margin:0;font-size:20px;line-height:1.1;text-shadow:0 -1px 0 #000a}
 .pre button:first-child{border-radius:9px 0 0 9px}.pre button:last-child{border-radius:0 9px 9px 0}
 .pre button[aria-pressed=true]{background:linear-gradient(#0c1c24,#1d3b49);box-shadow:0 2px 6px #000b inset;color:#ffd76a}
 #sl{max-width:620px;margin:6px auto 0}
+#reset{width:100%;margin-top:4px}
 .s{display:grid;grid-template-columns:76px 1fr 34px;align-items:center;gap:10px;height:44px}
 .s output{text-align:right;color:var(--soft)}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none}
@@ -51,7 +52,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#05090b}
 .bar{grid-template-columns:1fr auto 1fr;padding:8px 12px max(8px,env(safe-area-inset-bottom));border-top:1px solid #000}
 .bar label.b{justify-self:start}#adj{justify-self:end}
-#adj[aria-expanded=true]{background:linear-gradient(#0c1c24,#1d3b49);color:#ffd76a}
+#adj[aria-expanded=true],#torch[aria-pressed=true]{background:linear-gradient(#0c1c24,#1d3b49);color:#ffd76a}
 #shot{width:72px;height:72px;min-height:0;padding:0;border-radius:50%;border:4px solid #dfe9ed;background:linear-gradient(#ff8f80,#e03a2a 49%,#bf2314 51%,#e8573f);box-shadow:0 2px 6px #000b;overflow:hidden}
 #shot i{width:22px;height:22px;border-radius:50%;border:3px solid #fff}
 #shot.live i{background:#fff}
@@ -60,11 +61,10 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
 <main>
 <header class="top"><h1>Photo 2010 <small id="ver"></small></h1><button id="save">Enregistrer</button></header>
 <div class="stage"><canvas id="cv" role="img" aria-label="Aperçu de la photo avec le rendu 2010"></canvas>
- <span class="tag" id="tag">Image d’exemple</span>
- <div class="side"><button id="hold">Voir l’avant</button><button id="flip" hidden>Retourner</button><button id="torch" hidden>Allumer la lampe</button></div>
+ <div class="side"><button id="hold">Voir l’avant</button><button id="flip" hidden>Retourner</button><button id="torch" aria-pressed="false" hidden>Flash</button></div>
  <p id="msg" role="status"></p></div>
 <div id="strip" hidden></div>
-<div class="tray"><div class="pre" id="pre"></div><div id="sl" hidden></div></div>
+<div class="tray"><div class="pre" id="pre"></div><div id="sl" hidden><div id="rows"></div><button id="reset">Réinitialiser</button></div></div>
 <div class="bar">
  <label class="b" for="pick">Mes photos<input type="file" id="pick" accept="image/jpeg,image/png,image/webp" multiple></label>
  <button id="shot" aria-label="Ouvrir l’appareil photo"><i></i></button>
@@ -88,14 +88,14 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
  <div id="pics"></div>
 </div>
 <script>{
-const VERSION='1.0'; // à changer à chaque version, avec CHANGELOG.md et sw.js
+const VERSION='1.1'; // à changer à chaque version, avec CHANGELOG.md et sw.js
 const $=i=>document.getElementById(i),cv=$('cv'),msg=t=>$('msg').textContent=t;
 const MAX=2592; // grand côté d'un capteur 5 Mpx
 const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Flash',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Selfie',{mix:100,grain:65,warm:55,light:54},640]};
 const SL={mix:'Intensité',grain:'Grain',warm:'Chaleur',light:'Lumière'};
 let st={p:'jour',...PRE.jour[1]};
 try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k]}catch{}
-let items=[],cur=-1,src=null,stream=null,video=null,facing='environment',before=false,raf=0;
+let items=[],cur=-1,src=null,stream=null,video=null,facing=st.p==='vga'?'user':'environment',seq=0,busy=false,before=false,raf=0;
 
 /* ---------- Rendu WebGL ---------- */
 const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
@@ -144,7 +144,7 @@ if(gl){
 }else msg('Ce navigateur ne permet pas le traitement des photos (WebGL désactivé).');
 const size=(w,h)=>{const k=Math.min(1,PRE[st.p][2]/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
 function draw(s,seed=3){
- if(!gl||!s)return;
+ if(!gl)return;if(!s){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return}
  const sw=s.videoWidth||s.width,sh=s.videoHeight||s.height;if(!sw)return;
  const[w,h]=size(sw,sh);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  gl.viewport(0,0,w,h);
@@ -156,25 +156,6 @@ function draw(s,seed=3){
 }
 let q=0;const redraw=()=>{if(video||q)return;q=requestAnimationFrame(()=>{q=0;draw(src)})};
 
-/* ---------- Image d'exemple ---------- */
-function sample(){
- const c=document.createElement('canvas');c.width=1600;c.height=1200;const x=c.getContext('2d');
- const G=(y0,y1,...s)=>{const g=x.createLinearGradient(0,y0,0,y1);s.forEach((k,i)=>g.addColorStop(i/(s.length-1),k));return g};
- x.fillStyle=G(0,640,'#4f93cf','#a9d2e8','#f6e3c4');x.fillRect(0,0,1600,640);
- x.fillStyle='#fff6dc';x.beginPath();x.arc(1180,300,74,0,7);x.fill();
- const hill=(f,b,a,o)=>{x.fillStyle=f;x.beginPath();x.moveTo(0,660);for(let i=0;i<=1600;i+=20)x.lineTo(i,b-a*Math.sin(i/260+o)-a*.4*Math.sin(i/90+o));x.lineTo(1600,660);x.fill()};
- hill('#93aebb',560,46,1);hill('#6f8a86',606,30,3);
- x.fillStyle=G(640,900,'#5fb0bd','#1f6f8c');x.fillRect(0,640,1600,270);
- x.fillStyle='#ffffff66';for(let i=0;i<70;i++){const y=650+i*3.6;x.fillRect(1180-90+((i*97)%150)-i*1.4,y,40+i*1.6,2)}
- x.fillStyle=G(890,1200,'#ead2a0','#c79f67');x.beginPath();x.moveTo(0,920);x.quadraticCurveTo(800,850,1600,930);x.lineTo(1600,1200);x.lineTo(0,1200);x.fill();
- x.fillStyle='#0003';x.beginPath();x.ellipse(430,1085,300,34,0,0,7);x.fill();
- x.fillStyle='#4b3a2e';x.fillRect(414,560,14,520);
- ['#d8412f','#f4eee2','#d8412f','#f4eee2','#d8412f'].forEach((f,i)=>{x.fillStyle=f;x.beginPath();x.moveTo(420,500);x.lineTo(140+i*112,700);x.quadraticCurveTo(196+i*112,724,252+i*112,700);x.fill()});
- x.fillStyle='#2f5f9e';x.beginPath();x.moveTo(500,1060);x.lineTo(760,1020);x.lineTo(850,1100);x.lineTo(580,1146);x.fill();
- x.fillStyle='#e9b43a';x.beginPath();x.arc(930,1070,52,0,7);x.fill();x.fillStyle='#fff8';x.beginPath();x.arc(912,1050,16,0,7);x.fill();
- return c;
-}
-
 /* ---------- Photos ---------- */
 const load=b=>new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(b);i.onload=()=>{const k=Math.min(1,MAX/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error('illisible'))};i.src=u});
 const thumb=c=>{const t=document.createElement('canvas'),s=Math.min(c.width,c.height);t.width=t.height=120;t.getContext('2d').drawImage(c,(c.width-s)/2,(c.height-s)/2,s,s,0,0,120,120);return t.toDataURL('image/jpeg',.7)};
@@ -185,33 +166,37 @@ async function add(files){
  msg(bad?bad+' photo(s) illisible(s) : essayez en JPEG.':files.length>list.length?'20 photos à la fois au maximum.':'');
  strip();show();redraw();
 }
-function show(){$('tag').hidden=items.length>0;$('save').hidden=!!video;$('hold').hidden=!!video;$('save').textContent=items.length>1?`Enregistrer (${items.length})`:'Enregistrer'}
+function show(){$('save').hidden=$('hold').hidden=!!video||!items.length;$('save').textContent=items.length>1?`Enregistrer (${items.length})`:'Enregistrer'}
 function strip(){
  const s=$('strip');s.hidden=!items.length;s.replaceChildren(...items.map((it,i)=>{const b=document.createElement('button'),m=new Image();m.src=it.t;m.alt='';b.append(m);b.ariaLabel='Photo '+(i+1);b.setAttribute('aria-pressed',i===cur);b.onclick=async()=>{stop();cur=i;strip();src=await load(it.f);redraw()};return b}));
- if(items.length){const b=document.createElement('button');b.textContent='Vider';b.style.cssText='width:auto;padding:0 12px';b.onclick=()=>{items=[];cur=-1;src=sample();strip();show();redraw()};s.append(b)}
+ if(items.length){const b=document.createElement('button');b.textContent='Vider';b.style.cssText='width:auto;padding:0 12px';b.onclick=()=>{items=[];cur=-1;src=null;strip();show();redraw()};s.append(b)}
 }
 $('pick').onchange=$('snap').onchange=e=>{if(e.target.files.length)add([...e.target.files]);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));if(f.length)add(f)});
 
 /* ---------- Appareil photo ---------- */
-function stop(){cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=video=null;$('shot').classList.remove('live');$('shot').ariaLabel='Ouvrir l’appareil photo';$('flip').hidden=$('torch').hidden=true;lamp=false;show()}
+function stop(){seq++;busy=false;cv.style.transform='';cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=video=null;$('shot').classList.remove('live');$('shot').ariaLabel='Ouvrir l’appareil photo';$('flip').hidden=$('torch').hidden=true;lamp=false;show()}
 let lamp=false;
 async function start(){
  if(!navigator.mediaDevices?.getUserMedia)return native();
+ stop();busy=true;const id=seq;
  try{
   msg('Ouverture de l’appareil photo…');
   const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:2592},height:{ideal:1944}}});
-  stop();stream=s;video=document.createElement('video');video.playsInline=video.muted=true;video.srcObject=s;await video.play();
-  $('shot').classList.add('live');$('shot').ariaLabel='Prendre la photo';$('flip').hidden=false;$('tag').hidden=true;
-  const tr=s.getVideoTracks()[0];$('torch').hidden=!tr.getCapabilities?.().torch;$('torch').textContent='Allumer la lampe';
-  msg('');show();$('tag').hidden=true;
+  if(id!==seq)return s.getTracks().forEach(t=>t.stop());
+  const v=document.createElement('video');stream=s;v.playsInline=v.muted=true;v.srcObject=s;await v.play();
+  if(id!==seq)return;
+  busy=false;video=v;cv.style.transform=facing==='user'?'scaleX(-1)':''; // aperçu en miroir, photo à l'endroit
+  $('shot').classList.add('live');$('shot').ariaLabel='Prendre la photo';$('flip').hidden=false;
+  const tr=s.getVideoTracks()[0];$('torch').hidden=!tr.getCapabilities?.().torch;$('torch').setAttribute('aria-pressed',false);
+  msg('');show();
   let f=0;const loop=()=>{if(!video)return;draw(video,(f++%50)+1);raf=requestAnimationFrame(loop)};loop();
- }catch{stop();native()}
+ }catch{if(id!==seq)return;stop();redraw();native()}
 }
 // Secours : l'appareil photo du téléphone, puis le filtre
 let useNative=false;
-function native(){useNative=true;msg('L’aperçu en direct n’est pas autorisé ici. Touchez encore le déclencheur : l’appareil photo du téléphone s’ouvrira.')}
+function native(){useNative=true;$('snap').setAttribute('capture',facing);msg('L’aperçu en direct n’est pas autorisé ici. Touchez encore le déclencheur : l’appareil photo du téléphone s’ouvrira.')}
 async function shoot(){
  const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0);
  stop();const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));await add([new File([b],'photo.jpg',{type:'image/jpeg'})]);
@@ -219,16 +204,18 @@ async function shoot(){
 }
 $('shot').onclick=()=>video?shoot():useNative?$('snap').click():start();
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start()};
-$('torch').onclick=async()=>{try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!lamp}]});lamp=!lamp;$('torch').textContent=lamp?'Éteindre la lampe':'Allumer la lampe'}catch{msg('La lampe n’est pas disponible.')}};
+$('torch').onclick=async()=>{try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!lamp}]});lamp=!lamp;$('torch').setAttribute('aria-pressed',lamp)}catch{msg('Le flash n’est pas disponible.')}};
 addEventListener('visibilitychange',()=>{if(document.hidden&&video){stop();redraw()}});
 
 /* ---------- Réglages ---------- */
 const keep=()=>{try{localStorage.setItem('look2010',JSON.stringify(st))}catch{}};
 $('pre').innerHTML=Object.entries(PRE).map(([k,v])=>`<button id="p-${k}" data-k="${k}">${v[0]}</button>`).join('');
-$('sl').innerHTML=Object.entries(SL).map(([k,v])=>`<div class="s"><label for="s-${k}">${v}</label><input type="range" id="s-${k}" min="0" max="100" data-k="${k}"><output id="o-${k}" for="s-${k}"></output></div>`).join('');
+$('rows').innerHTML=Object.entries(SL).map(([k,v])=>`<div class="s"><label for="s-${k}">${v}</label><input type="range" id="s-${k}" min="0" max="100" data-k="${k}"><output id="o-${k}" for="s-${k}"></output></div>`).join('');
 const sync=()=>{for(const b of $('pre').children)b.setAttribute('aria-pressed',b.dataset.k===st.p);for(const k in SL){$('s-'+k).value=st[k];$('o-'+k).textContent=st[k]}};
-$('pre').onclick=e=>{const k=e.target.dataset.k;if(!k)return;st={p:k,...PRE[k][1]};sync();keep();redraw()};
-$('sl').oninput=e=>{st[e.target.dataset.k]=+e.target.value;sync();keep();redraw()};
+$('pre').onclick=e=>{const k=e.target.dataset.k;if(!k)return;const was=st.p;st={p:k,...PRE[k][1]};sync();keep();redraw();
+ if(k==='vga'){facing='user';start()}else if(was==='vga'){facing='environment';if(video||busy)start()}};
+$('reset').onclick=()=>{st={p:st.p,...PRE[st.p][1]};sync();keep();redraw()};
+$('rows').oninput=e=>{st[e.target.dataset.k]=+e.target.value;sync();keep();redraw()};
 $('adj').onclick=()=>{const o=$('sl').hidden;$('sl').hidden=!o;$('adj').setAttribute('aria-expanded',o)};
 const H=$('hold'),hold=v=>{before=v;H.textContent=v?'Avant':'Voir l’avant';redraw()};
 H.onpointerdown=()=>hold(true);H.onpointerup=H.onpointercancel=H.onpointerleave=()=>before&&hold(false);H.oncontextmenu=e=>e.preventDefault();
@@ -254,7 +241,7 @@ const framed=self!==top;
 $('save').onclick=async()=>{
  if(!gl)return;if(video)return shoot();
  const B=$('save');B.disabled=true;made=[];
- const L=items.length?items:[null];
+ const L=items;if(!L.length){B.disabled=false;return}
  for(let i=0;i<L.length;i++){msg(`Traitement ${i+1} sur ${L.length}…`);try{const c=L[i]?await load(L[i].f):src;const b=await make(c,L[i]?.f);made.push(new File([b],`photo-2010-${i+1}.jpg`,{type:'image/jpeg'}))}catch{}}
  draw(src);msg('');B.disabled=false;
  urls.forEach(URL.revokeObjectURL);urls=made.map(f=>URL.createObjectURL(f));
@@ -268,6 +255,6 @@ $('close').onclick=shut;addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('
 
 $('ver').textContent='v'+VERSION;
 if(!framed&&'serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-sync();src=sample();show();redraw();
+sync();show();redraw();
 }</script>
 </body></html>

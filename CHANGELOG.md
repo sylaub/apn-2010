@@ -2,6 +2,13 @@
 
 Numérotation : 1.1, 1.2… pour une modification, 2.0 pour une refonte. Chaque version a son étiquette Git (`v1.0`, `v1.1`…).
 
+## 1.1 (1er janvier 2027)
+
+- Le bouton de la lampe s'appelle « Flash » et reste enfoncé quand elle est allumée.
+- Réglages : bouton « Réinitialiser » pour retrouver les valeurs d'origine du style choisi.
+- Le style Selfie ouvre la caméra avant, avec un aperçu en miroir.
+- Écran noir à l'ouverture, sans image d'exemple.
+
 ## 1.0 (1er janvier 2027)
 
 - Prise de vue avec rendu en direct, ou choix de 20 photos au maximum.
