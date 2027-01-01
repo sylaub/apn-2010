@@ -88,13 +88,13 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
  <div id="pics"></div>
 </div>
 <script>{
-const VERSION='1.4'; // à changer à chaque version, avec CHANGELOG.md et sw.js
+const VERSION='1.5'; // à changer à chaque version, avec CHANGELOG.md et sw.js
 const $=i=>document.getElementById(i),cv=$('cv'),msg=t=>$('msg').textContent=t;
 const MAX=2592; // grand côté d'un capteur 5 Mpx
-const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:42,light:52},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},MAX]};
+const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:50,light:50},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},MAX]};
 const SL={mix:'Intensité',grain:'Grain',warm:'Chaleur',light:'Lumière'};
 let st={p:'jour',...PRE.jour[1]};
-try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k]}catch{}
+try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k];if(o.p==='flash'&&o.warm===42&&o.light===52)st={p:'flash',...PRE.flash[1]}}catch{}
 let items=[],cur=-1,src=null,stream=null,video=null,facing='environment',seq=0,before=false,raf=0;
 
 /* ---------- Rendu WebGL ---------- */
@@ -104,30 +104,55 @@ const FS=`precision highp float;varying vec2 u;uniform sampler2D t;uniform vec2 
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){return h(p)+h(p+17.3)-1.;}
 float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
+// Style Éclair : recette exprimée comme dans l'app Photos (valeurs / 100), approximation de chaque réglage
+vec3 eclair(vec3 c,vec3 large,float v){
+ const float EXPO=.05,BRIL=-.25,HAUT=.20,OMBR=-.35,CONT=.25,LUMI=-.05,NOIR=.15,SATU=-.10,VIBR=-.15,CHAL=.30,TEIN=.08,DEFI=-.20,VIGN=.20;
+ c+=(c-large)*DEFI;                                            // définition
+ c=pow(max(c,0.),vec3(2.2))*exp2(EXPO*2.);c=pow(c,vec3(1./2.2)); // exposition
+ float l=L(c);
+ c*=1.+BRIL*.35*(1.-smoothstep(0.,.75,l));                     // brillance : ombres et tons moyens
+ c-=BRIL*.10*smoothstep(.55,1.,l);                             // brillance : hautes lumières
+ c*=1.+OMBR*.75*(1.-smoothstep(0.,.5,l));                      // ombres
+ c+=HAUT*.35*smoothstep(.5,1.,l);                              // hautes lumières
+ c=mix(c,smoothstep(0.,1.,c),CONT);                            // contraste
+ c=pow(max(c,0.),vec3(1.-LUMI*.8));                            // luminosité
+ c=(c-NOIR*.25)/(1.-NOIR*.25);                                 // point noir
+ float s=clamp(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),0.,1.);
+ c=mix(vec3(L(c)),c,(1.+SATU)*(1.+VIBR*(1.-.4*s)));            // saturation, vibrance
+ c*=vec3(1.+CHAL*.28,1.+CHAL*.05,1.-CHAL*.42);                 // chaleur
+ c*=vec3(1.+TEIN*.12,1.-TEIN*.25,1.+TEIN*.12);                 // teinte vers le magenta
+ return c*(1.-v*VIGN*2.2);                                     // vignettage
+}
 void main(){
  vec2 d=1./r;vec3 o=texture2D(t,u).rgb;
+ vec2 q=u-.5;float v=dot(q,q),k=(warm-.5)*.34,l;vec3 c;
+ if(flash>.5){
+  // ni accentuation ni flou ; les curseurs Chaleur et Lumière à 50 laissent la recette intacte
+  vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.7854;g+=texture2D(t,u+d*vec2(cos(a),sin(a))*(i/2*2==i?14.:7.)).rgb;}
+  c=eclair(o*(1.+(light-.5)*.9),g/8.,v);
+  c*=vec3(1.+k,1.+k*.18,1.-k);
+ }else{
  // petite optique : détail fin adouci, puis accentuation un peu grossière
  vec3 b=(texture2D(t,u+d*vec2(1.3,.4)).rgb+texture2D(t,u+d*vec2(-.4,1.3)).rgb+texture2D(t,u+d*vec2(-1.3,-.4)).rgb+texture2D(t,u+d*vec2(.4,-1.3)).rgb)*.25;
  vec3 w=(texture2D(t,u+d*vec2(3.,0.)).rgb+texture2D(t,u-d*vec2(3.,0.)).rgb+texture2D(t,u+d*vec2(0.,3.)).rgb+texture2D(t,u-d*vec2(0.,3.)).rgb)*.25;
- vec3 c=mix(o,b,.7);c+=(c-w)*.45;
- vec2 q=u-.5;float v=dot(q,q);
- // exposition, flash central, dynamique réduite
+ c=mix(o,b,.7);c+=(c-w)*.45;
+ // exposition, dynamique réduite
  c*=1.+(light-.5)*.9;
- c*=mix(1.,1.2-1.3*v,flash);
  c=(c-.5)*1.24+.53;
- float l=L(c);
+ l=L(c);
  c-=.055*(1.-smoothstep(0.,.35,l));
  c+=.10*smoothstep(.68,1.,l);
  // couleurs : rouges francs, ombres un peu vertes, balance réglable
  c=mix(vec3(L(c)),c,1.14);
- float k=(warm-.5)*.34;
  c*=vec3(1.+k,1.+k*.18,1.-k);
  c+=vec3(-.012,.010,.004)*(1.-smoothstep(.1,.6,l));
  c*=1.-v*.42;
+ }
+ l=L(c);
  // bruit de capteur, plus fort dans les ombres
- vec2 g=floor(u*r);float a=grain*(.035+.10*(1.-smoothstep(0.,.75,l)));
- c+=n(g+seed)*a;
- vec2 g2=floor(g/2.)+seed*1.7;
+ vec2 gp=floor(u*r);float a=grain*(.035+.10*(1.-smoothstep(0.,.75,l)));
+ c+=n(gp+seed)*a;
+ vec2 g2=floor(gp/2.)+seed*1.7;
  c+=vec3(n(g2+5.),n(g2+41.)*.5,n(g2+83.))*a*.5;
  gl_FragColor=vec4(clamp(mix(o,c,mixv),0.,1.),1.);
 }`;
