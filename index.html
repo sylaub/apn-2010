@@ -88,25 +88,32 @@ input[type=range]::-moz-range-track{height:9px;border-radius:5px;background:#050
  <div id="pics"></div>
 </div>
 <script>{
-const VERSION='1.5'; // à changer à chaque version, avec CHANGELOG.md et sw.js
+const VERSION='1.6'; // à changer à chaque version, avec CHANGELOG.md et sw.js
 const $=i=>document.getElementById(i),cv=$('cv'),msg=t=>$('msg').textContent=t;
 const MAX=2592; // grand côté d'un capteur 5 Mpx
-const PRE={jour:['Plein jour',{mix:85,grain:30,warm:58,light:50},MAX],soir:['Intérieur',{mix:95,grain:75,warm:74,light:42},MAX],flash:['Éclair',{mix:100,grain:40,warm:50,light:50},MAX],vga:['Soirée',{mix:100,grain:65,warm:55,light:54},MAX]};
+// Recettes, avec les valeurs de l'app Photos, dans cet ordre :
+// exposition, brillance, hautes lumières, ombres, contraste, luminosité, point noir, saturation, vibrance, chaleur, teinte, définition, vignettage
+// (netteté et réduction du bruit sont à 0 partout)
+const DEHORS=[10,-30,25,-20,15,5,10,-15,-10,12,5,-25,12];
+const FLASH=[5,-25,20,-35,25,-5,15,-10,-15,30,8,-20,20];
+const DEDANS=[-5,-35,15,-25,10,-10,5,-12,-20,35,10,-30,25];
+// Curseurs : intensité à 100, chaleur et lumière à 50 = recette exacte
+const PRE={jour:['Plein jour',{mix:100,grain:30,warm:50,light:50},DEHORS],soir:['Intérieur',{mix:100,grain:45,warm:50,light:50},DEDANS],flash:['Éclair',{mix:100,grain:40,warm:50,light:50},FLASH],vga:['Soirée',{mix:100,grain:75,warm:50,light:50},DEDANS]};
 const SL={mix:'Intensité',grain:'Grain',warm:'Chaleur',light:'Lumière'};
 let st={p:'jour',...PRE.jour[1]};
-try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k];if(o.p==='flash'&&o.warm===42&&o.light===52)st={p:'flash',...PRE.flash[1]}}catch{}
+try{const o=JSON.parse(localStorage.getItem('look2010'));if(o&&PRE[o.p])for(const k in st)if(typeof o[k]===typeof st[k])st[k]=o[k];if(o.r!==2&&(o.p!=='flash'||o.warm===42&&o.light===52))st={p:o.p,...PRE[o.p][1]}}catch{}
 let items=[],cur=-1,src=null,stream=null,video=null,facing='environment',seq=0,before=false,raf=0;
 
 /* ---------- Rendu WebGL ---------- */
 const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false});
 const VS='attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
-const FS=`precision highp float;varying vec2 u;uniform sampler2D t;uniform vec2 r;uniform float mixv,grain,warm,light,flash,seed;
+const FS=`precision highp float;varying vec2 u;uniform sampler2D t;uniform vec2 r;uniform float mixv,grain,warm,light,seed,R[13];
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float n(vec2 p){return h(p)+h(p+17.3)-1.;}
 float L(vec3 c){return dot(c,vec3(.299,.587,.114));}
-// Style Éclair : recette exprimée comme dans l'app Photos (valeurs / 100), approximation de chaque réglage
-vec3 eclair(vec3 c,vec3 large,float v){
- const float EXPO=.05,BRIL=-.25,HAUT=.20,OMBR=-.35,CONT=.25,LUMI=-.05,NOIR=.15,SATU=-.10,VIBR=-.15,CHAL=.30,TEIN=.08,DEFI=-.20,VIGN=.20;
+// Applique une recette (valeurs / 100), approximation de chaque réglage de l'app Photos
+vec3 recette(vec3 c,vec3 large,float v){
+ float EXPO=R[0],BRIL=R[1],HAUT=R[2],OMBR=R[3],CONT=R[4],LUMI=R[5],NOIR=R[6],SATU=R[7],VIBR=R[8],CHAL=R[9],TEIN=R[10],DEFI=R[11],VIGN=R[12];
  c+=(c-large)*DEFI;                                            // définition
  c=pow(max(c,0.),vec3(2.2))*exp2(EXPO*2.);c=pow(c,vec3(1./2.2)); // exposition
  float l=L(c);
@@ -126,28 +133,10 @@ vec3 eclair(vec3 c,vec3 large,float v){
 void main(){
  vec2 d=1./r;vec3 o=texture2D(t,u).rgb;
  vec2 q=u-.5;float v=dot(q,q),k=(warm-.5)*.34,l;vec3 c;
- if(flash>.5){
-  // ni accentuation ni flou ; les curseurs Chaleur et Lumière à 50 laissent la recette intacte
-  vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.7854;g+=texture2D(t,u+d*vec2(cos(a),sin(a))*(i/2*2==i?14.:7.)).rgb;}
-  c=eclair(o*(1.+(light-.5)*.9),g/8.,v);
-  c*=vec3(1.+k,1.+k*.18,1.-k);
- }else{
- // petite optique : détail fin adouci, puis accentuation un peu grossière
- vec3 b=(texture2D(t,u+d*vec2(1.3,.4)).rgb+texture2D(t,u+d*vec2(-.4,1.3)).rgb+texture2D(t,u+d*vec2(-1.3,-.4)).rgb+texture2D(t,u+d*vec2(.4,-1.3)).rgb)*.25;
- vec3 w=(texture2D(t,u+d*vec2(3.,0.)).rgb+texture2D(t,u-d*vec2(3.,0.)).rgb+texture2D(t,u+d*vec2(0.,3.)).rgb+texture2D(t,u-d*vec2(0.,3.)).rgb)*.25;
- c=mix(o,b,.7);c+=(c-w)*.45;
- // exposition, dynamique réduite
- c*=1.+(light-.5)*.9;
- c=(c-.5)*1.24+.53;
- l=L(c);
- c-=.055*(1.-smoothstep(0.,.35,l));
- c+=.10*smoothstep(.68,1.,l);
- // couleurs : rouges francs, ombres un peu vertes, balance réglable
- c=mix(vec3(L(c)),c,1.14);
+// ni accentuation ni flou ; les curseurs Chaleur et Lumière à 50 laissent la recette intacte
+ vec3 g=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.7854;g+=texture2D(t,u+d*vec2(cos(a),sin(a))*(i/2*2==i?14.:7.)).rgb;}
+ c=recette(o*(1.+(light-.5)*.9),g/8.,v);
  c*=vec3(1.+k,1.+k*.18,1.-k);
- c+=vec3(-.012,.010,.004)*(1.-smoothstep(.1,.6,l));
- c*=1.-v*.42;
- }
  l=L(c);
  // bruit de capteur, plus fort dans les ombres
  vec2 gp=floor(u*r);float a=grain*(.035+.10*(1.-smoothstep(0.,.75,l)));
@@ -165,9 +154,9 @@ if(gl){
  const a=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
- for(const k of['r','mixv','grain','warm','light','flash','seed'])U[k]=gl.getUniformLocation(P,k);
+ for(const k of['r','mixv','grain','warm','light','seed','R'])U[k]=gl.getUniformLocation(P,k);
 }else msg('Ce navigateur ne permet pas le traitement des photos (WebGL désactivé).');
-const size=(w,h)=>{const k=Math.min(1,PRE[st.p][2]/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
+const size=(w,h)=>{const k=Math.min(1,MAX/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
 function draw(s,seed=3){
  if(!gl)return;if(!s){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);return}
  const sw=s.videoWidth||s.width,sh=s.videoHeight||s.height;if(!sw)return;
@@ -176,7 +165,7 @@ function draw(s,seed=3){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,s);
  gl.uniform2f(U.r,w,h);gl.uniform1f(U.mixv,before?0:st.mix/100);
  for(const k of['grain','warm','light'])gl.uniform1f(U[k],st[k]/100);
- gl.uniform1f(U.flash,st.p==='flash'?1:0);gl.uniform1f(U.seed,seed);
+ gl.uniform1fv(U.R,PRE[st.p][2].map(v=>v/100));gl.uniform1f(U.seed,seed);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
 }
 let q=0;const redraw=()=>{if(video||q)return;q=requestAnimationFrame(()=>{q=0;draw(src)})};
@@ -267,7 +256,7 @@ $('zoom').onclick=()=>z>1?view():zoomAt(real(),0,0);
 const zo=new ResizeObserver(()=>{if(z>1&&can())view(z,tx,ty)});zo.observe(cv.parentNode);
 
 /* ---------- Réglages ---------- */
-const keep=()=>{try{localStorage.setItem('look2010',JSON.stringify(st))}catch{}};
+const keep=()=>{try{localStorage.setItem('look2010',JSON.stringify({...st,r:2}))}catch{}};
 $('pre').innerHTML=Object.entries(PRE).map(([k,v])=>`<button id="p-${k}" data-k="${k}">${v[0]}</button>`).join('');
 $('rows').innerHTML=Object.entries(SL).map(([k,v])=>`<div class="s"><label for="s-${k}">${v}</label><input type="range" id="s-${k}" min="0" max="100" data-k="${k}"><output id="o-${k}" for="s-${k}"></output></div>`).join('');
 const sync=()=>{for(const b of $('pre').children)b.setAttribute('aria-pressed',b.dataset.k===st.p);for(const k in SL){$('s-'+k).value=st[k];$('o-'+k).textContent=st[k]}};

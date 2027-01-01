@@ -2,6 +2,12 @@
 
 Numérotation : 1.1, 1.2… pour une modification, 2.0 pour une refonte. Chaque version a son étiquette Git (`v1.0`, `v1.1`…).
 
+## 1.6 (1er janvier 2027)
+
+- Style Plein jour refait d'après la recette « extérieur ».
+- Styles Intérieur et Soirée refaits d'après la recette « intérieur / soirée sans flash » ; Soirée a plus de grain.
+- Les recettes sont en tête du script dans `index.html`, avec les valeurs de l'app Photos.
+
 ## 1.5 (1er janvier 2027)
 
 - Style Éclair refait d'après une recette de réglages Photos : exposition +5, brillance -25, hautes lumières +20, ombres -35, contraste +25, luminosité -5, point noir +15, saturation -10, vibrance -15, chaleur +30, teinte +8, netteté 0, définition -20, réduction du bruit 0, vignettage +20.
